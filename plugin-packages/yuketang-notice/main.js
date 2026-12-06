@@ -4,6 +4,8 @@ const DEFAULT_SITE = "changjiang.yuketang.cn";
 
 const CONCURRENCY = 4;
 const PROFILE_TIMEOUT_MS = 6000;
+const ACCOUNT_TIMEOUT_MS = 12000;
+const ACCOUNT_PATH = "/api/v3/user/basic-info";
 
 /** Cache per-assignment deadline lookups to avoid querying every item on each sync. */
 const DEADLINE_TTL_MS = 12 * 60 * 60 * 1000;
@@ -23,7 +25,25 @@ const ACTIVITY_COURSEWARE = 2;
 // whose is_finished describes the class, not the student's reading progress.
 const COURSEWARE_LEAF_TYPES = new Set([7, 14]);
 
-class LoginRequiredError extends Error {}
+class LoginRequiredError extends Error {
+  constructor(path) {
+    super("登录已失效");
+    this.confirmed = path === ACCOUNT_PATH;
+  }
+}
+
+async function confirmLoginFailure(api, error) {
+  if (!(error instanceof LoginRequiredError)) throw error;
+  if (error.confirmed) return;
+  try {
+    await api.accountIdentity();
+  } catch (verificationError) {
+    if (verificationError instanceof LoginRequiredError && verificationError.confirmed) return;
+    throw verificationError;
+  }
+  // The host replaces the full feed on success. Keep cached items until we can obtain a complete feed.
+  throw new Error("雨课堂的部分内容暂时无法访问，请稍后重试");
+}
 
 /*
  * Passive session renewal.
@@ -304,12 +324,18 @@ function accountAvatar(data, account) {
 export async function checkLogin(ctx) {
   const api = createApi(ctx);
   try {
-    const courses = await api.courses();
-    const account = await api.account(courses);
+    // The course list can supply a school ID, but the account endpoint confirms the session.
+    try {
+      await api.courses();
+    } catch (error) {
+      if (!(error instanceof LoginRequiredError)) throw error;
+    }
+    const account = await api.account();
     return { loggedIn: true, account };
   } catch (error) {
-    if (error instanceof LoginRequiredError) { forgetSession(ctx); return { loggedIn: false }; }
-    throw error;
+    await confirmLoginFailure(api, error);
+    forgetSession(ctx);
+    return { loggedIn: false };
   }
 }
 
@@ -328,66 +354,61 @@ export async function sync(ctx) {
   let account;
   try {
     courses = await api.courses();
-    account = await api.account(courses);
+    account = await api.account();
   } catch (error) {
-    if (error instanceof LoginRequiredError) { forgetSession(ctx); return { loginRequired: true }; }
-    throw error;
+    await confirmLoginFailure(api, error);
+    forgetSession(ctx);
+    return { loginRequired: true };
   }
 
-  const latestTerm = Math.max(0, ...courses.map((course) => course.term || 0));
   const picked = pickCourses(courses, settings.onlyCurrentTerm !== false);
   const historicalAnnouncements = settings.syncHistoricalAnnouncements !== false;
   const items = [];
   const failures = [];
-
-  try {
-    await runPool(picked, CONCURRENCY, async (course) => {
-      const jobs = [];
-      if (settings.syncHomework !== false) jobs.push(homeworkOf(api, course, state, now));
-      if (settings.syncHomework !== false) jobs.push(coursewareOf(api, course, state, now, failures));
-      if (settings.syncExam !== false) jobs.push(examsOf(api, course, state, now));
-      if (settings.syncAnnouncement !== false &&
-          (historicalAnnouncements || picked.includes(course))) jobs.push(announcementsOf(api, course));
-      for (const result of await Promise.allSettled(jobs)) {
-        if (result.status === "fulfilled") {
-          items.push(...result.value);
-        } else if (result.reason instanceof LoginRequiredError) {
-          throw result.reason;
-        } else {
-          failures.push(`${course.name}: ${messageOf(result.reason)}`);
-        }
-      }
-    });
-  } catch (error) {
-    if (error instanceof LoginRequiredError) return { loginRequired: true };
-    throw error;
+  let authFailure;
+  function recordFailure(source, error) {
+    if (error instanceof LoginRequiredError) authFailure ??= error;
+    else failures.push(`${source}: ${messageOf(error)}`);
   }
+
+  await runPool(picked, CONCURRENCY, async (course) => {
+    if (authFailure) return;
+    const jobs = [];
+    if (settings.syncHomework !== false) jobs.push(homeworkOf(api, course, state, now));
+    if (settings.syncHomework !== false) jobs.push(coursewareOf(api, course, state, now, failures));
+    if (settings.syncExam !== false) jobs.push(examsOf(api, course, state, now));
+    if (settings.syncAnnouncement !== false &&
+        (historicalAnnouncements || picked.includes(course))) jobs.push(announcementsOf(api, course));
+    for (const result of await Promise.allSettled(jobs)) {
+      if (result.status === "fulfilled") items.push(...result.value);
+      else recordFailure(course.name, result.reason);
+    }
+  });
 
   // Archive courses supply announcements only; current-term tasks retain priority.
-  if (settings.syncAnnouncement !== false && historicalAnnouncements) {
+  if (!authFailure && settings.syncAnnouncement !== false && historicalAnnouncements) {
     const oldCourses = courses.filter((course) => !picked.includes(course));
-    try {
-      await runPool(oldCourses, CONCURRENCY, async (course) => {
-        try {
-          items.push(...(await announcementsOf(api, course)).map((item) => ({ ...item, historical: true })));
-        } catch (error) {
-          if (error instanceof LoginRequiredError) throw error;
-          failures.push(`${course.name}: ${messageOf(error)}`);
-        }
-      });
-    } catch (error) {
-      if (error instanceof LoginRequiredError) return { loginRequired: true };
-      throw error;
-    }
+    await runPool(oldCourses, CONCURRENCY, async (course) => {
+      if (authFailure) return;
+      try {
+        items.push(...(await announcementsOf(api, course)).map((item) => ({ ...item, historical: true })));
+      } catch (error) {
+        recordFailure(course.name, error);
+      }
+    });
   }
 
-  if (settings.syncSystemMessage === true) {
+  if (!authFailure && settings.syncSystemMessage === true) {
     try {
       items.push(...(await systemMessagesOf(api)));
     } catch (error) {
-      if (error instanceof LoginRequiredError) return { loginRequired: true };
-      failures.push(`系统消息: ${messageOf(error)}`);
+      recordFailure("系统消息", error);
     }
+  }
+  if (authFailure) {
+    await confirmLoginFailure(api, authFailure);
+    forgetSession(ctx);
+    return { loginRequired: true };
   }
 
   saveState(ctx, state, now);
@@ -644,30 +665,46 @@ function createApi(ctx) {
       const response = await ctx.network.fetch(`${base}${path}`, {
         method: "GET",
         credentials: "include",
-        // Rotated credentials from an earlier response replace the ones prepared above.
         headers: session.headers({ Accept: "application/json, text/plain, */*", ...(headers || {}) }),
+        ...(path === ACCOUNT_PATH ? { cache: "no-store" } : {}),
         ...(controller ? { signal: controller.signal } : {}),
       });
-      // The platform renews the session here rather than through a refresh endpoint.
-      session.absorbResponse(response);
-      if (response.status === 401) throw new LoginRequiredError("登录已失效");
+      if (response.status === 401) throw new LoginRequiredError(path);
       if (!response.ok) throw new Error(`HTTP ${response.status} ${path}`);
       const text = await response.text();
       let json;
       try {
         json = JSON.parse(text);
       } catch (_) {
-        if (/<html/i.test(text)) throw new LoginRequiredError("登录已失效");
+        // Gateways and maintenance pages can return HTML with a successful HTTP status.
+        // Only the account endpoint may confirm a redirect to a known login page.
+        if (path === ACCOUNT_PATH && response.redirected && response.url) {
+          const target = new URL(response.url);
+          if (target.origin === base && /^\/(?:login|web\/login|v2\/web\/login)(?:\/|$)/i.test(target.pathname)) {
+            throw new LoginRequiredError(path);
+          }
+        }
         throw new Error(`返回的不是 JSON：${path}`);
       }
-      if (json && (json.code === 50000 || json.msg === "UNAUTHENTICATED")) {
-        throw new LoginRequiredError("登录已失效");
+      if (json && (String(json.code) === "50000" || json.msg === "UNAUTHENTICATED")) {
+        throw new LoginRequiredError(path);
       }
+      session.absorbResponse(response);
       return json;
     } catch (error) {
-      if (timedOut) throw new Error("头像资料读取超时");
+      if (timedOut) throw new Error(path === ACCOUNT_PATH ? "雨课堂登录状态校验超时，请稍后重试" : "头像资料读取超时");
       throw error;
     } finally { if (timer != null) clearTimeout(timer); }
+  }
+
+  async function accountIdentity() {
+    const json = await getJson(ACCOUNT_PATH, v3Headers(), ACCOUNT_TIMEOUT_MS);
+    const data = json?.data;
+    if (!data || typeof data !== "object" || !data.id || json.success === false ||
+        [json.code, json.errcode].some(code => code != null && String(code) !== "0")) {
+      throw new Error("没拿到账号信息，请稍后重试");
+    }
+    return data;
   }
 
   return {
@@ -677,7 +714,7 @@ function createApi(ctx) {
     async courses() {
       const json = await getJson("/v2/api/web/courses/list?identity=2");
       const list = json?.data?.list;
-      if (!Array.isArray(list)) throw new LoginRequiredError("没拿到课程列表");
+      if (!Array.isArray(list)) throw new Error("没拿到课程列表，请稍后重试");
       const courses = list
         .filter((row) => row && row.classroom_id)
         .map((row) => ({
@@ -693,10 +730,9 @@ function createApi(ctx) {
     },
 
     // Course lists may survive session expiry; basic-info is the authoritative login check.
+    accountIdentity,
     async account() {
-      const json = await getJson("/api/v3/user/basic-info", v3Headers());
-      const data = json?.data;
-      if (!data || typeof data !== "object" || !data.id) throw new LoginRequiredError("没拿到账号信息");
+      const data = await accountIdentity();
       const account = {
         id: String(data.id),
         name: data.name || "",
@@ -995,13 +1031,19 @@ function saveState(ctx, state, now) {
 
 async function runPool(list, limit, worker) {
   let index = 0;
+  let failure;
   const runners = Array.from({ length: Math.min(limit, list.length) }, async () => {
-    while (index < list.length) {
+    while (!failure && index < list.length) {
       const current = list[index++];
-      await worker(current);
+      try {
+        await worker(current);
+      } catch (error) {
+        failure ??= { error };
+      }
     }
   });
   await Promise.all(runners);
+  if (failure) throw failure.error;
 }
 
 function messageOf(error) {

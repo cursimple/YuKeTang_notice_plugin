@@ -49,10 +49,21 @@ if(command==='media.open'||command==='media.openSaved'){
 }
 if(command==='media.download'){const link=document.createElement('a');link.href=payload.url;link.download='课程安排.pdf';link.click();const e={id:'dl-'+(window.__dl.length+1),name:'课程安排.pdf',url:payload.url,mime:'application/pdf',size:${pdfSize},savedAt:Date.now()};window.__dl=window.__dl.filter(x=>x.url!==e.url).concat(e);return e;}
 if(command==='media.downloads')return window.__dl;
+if(command==='media.exportSlides'){
+ for(let completed=1;completed<=payload.pages.length;completed++){
+  await new Promise(resolve=>setTimeout(resolve,40));
+  if(window.previewCancelledExport===payload.exportId)throw new Error('已取消课件导出');
+  window.dispatchEvent(new CustomEvent('cursimple-export-progress',{detail:{id:payload.exportId,completed}}));
+ }
+ const entry={id:'demo-slides',name:payload.name+'.'+payload.format,url:'/__preview/course-notice.pdf',size:${pdfSize},savedAt:Date.now()};
+ window.__dl=window.__dl.filter(x=>x.id!==entry.id).concat(entry);return entry;
+}
+if(command==='media.cancelSlideExport'){window.previewCancelledExport=payload.exportId;return true;}
 if(command==='media.delete'){const n=window.__dl.length;window.__dl=window.__dl.filter(x=>x.id!==payload.id);return window.__dl.length<n;}
 if(command==='media.saveImage')return true;
 return true;}};
 window.__dl=new URLSearchParams(location.search).get('dl')==='1'?[{id:'dl-0',name:'课程安排.pdf',url:'/__preview/course-notice.pdf',mime:'application/pdf',size:${pdfSize},savedAt:Date.parse('2026-10-03T10:30:00+08:00')}]:[];
+window.CurSimpleComponent.capabilities={slideExport:new URLSearchParams(location.search).get('slides')!=='legacy'};
 window.TencentCaptcha=class{constructor(id,cb){this.cb=cb;}show(){this.cb({ret:0,ticket:'fixture',randstr:'fixture'});}};
 const browserFetch=window.fetch.bind(window);
 window.fetch=async(url,init={})=>{if(new URL(url,location.href).pathname.startsWith('/__preview/'))return browserFetch(url,init);const p=new URL(url,location.href).pathname;window.previewRequests??=[];window.previewRequests.push({path:p,method:init.method||'GET'});if(p==='/pc/web_login'&&window.previewAuthHold)await new Promise((resolve,reject)=>{window.previewReleaseAuth=resolve;init.signal.addEventListener('abort',()=>reject(new DOMException('cancelled','AbortError')),{once:true});});let value={success:true,status_code:200};if(p.endsWith('verify_pwd_login/')){const code=JSON.parse(init.body).pwd;if(code==='000000')value={success:false,msg:'验证码不正确或已过期'};}
@@ -61,6 +72,10 @@ if(p.includes('/cards/detlist/')){
  if(new URLSearchParams(location.search).get('fixture')==='real')return browserFetch('/__preview/courseware-detail.json',{signal:init.signal});
  value=window.previewCoursewareFail?{errcode:12,errmsg:'课件读取失败，请重试'}:{errcode:0,errmsg:'Success',data:{Title:'学习共享课指南',Width:960,Height:540,Slides:[1,2,3].map(n=>({PageIndex:n,Cover:window.previewImageFail&&n===1?'/__preview/missing-slide.svg':'/__preview/courseware-page-'+n+'.svg'}))}};
 }
+if(p==='/v2/api/web/courses/list')value={data:{list:[{classroom_id:101,course:{name:'计算机网络',university_id:2797},name:'网络工程一班'}]}};
+if(p==='/v2/api/web/logs/learn/101')value={data:{activities:[{type:14,courseware_id:'924887654321234567',title:'第四章 · 传输层'}]}};
+if(p.endsWith('/student/lesson-info'))value={code:0,data:{presentationIds:['slides-1','slides-2'],lessonName:'第四章 · 传输层'}};
+if(p.endsWith('/student/ppt'))value={code:0,data:{slideList:[1,2,3].map(index=>({index,cover:'https://changjiang-private-qn.yuketang.cn/slide/demo-'+index+'.jpg'}))}};
 return {ok:true,status:200,url:location.href,json:async()=>value,text:async()=>JSON.stringify(value)};};
 window.__errors=[];window.addEventListener('error',e=>__errors.push(e.message));window.addEventListener('unhandledrejection',e=>__errors.push(String(e.reason)));
 </script>`;}

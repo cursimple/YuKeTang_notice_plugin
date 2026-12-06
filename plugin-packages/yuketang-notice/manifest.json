@@ -3,8 +3,8 @@
   "kind": "extension",
   "name": "雨课堂通知",
   "publisher": "cursimple",
-  "version": "1.3.9",
-  "versionCode": 149,
+  "version": "1.3.10",
+  "versionCode": 150,
   "apiVersion": 11,
   "entry": "main.js",
   "description": "登录雨课堂后，老师发布的作业、课件、考试和课程公告由课简来提醒：新内容通知、截止前提醒、侧边栏日历，还能自动写进课表事务。",
@@ -20,6 +20,7 @@
     "www.yuketang.cn",
     "huanghe.yuketang.cn",
     "pro.yuketang.cn",
+    "changjiang-private-qn.yuketang.cn",
     "turing.captcha.qcloud.com",
     "turing.captcha.gtimg.com"
   ],
@@ -27,7 +28,7 @@
     "title": "雨课堂",
     "loginUrl": "https://{settings.site}/web",
     "runUrl": "https://{settings.site}/api/v3/user/basic-info",
-    "syncIntervalMinutes": 60,
+    "syncIntervalMinutes": 30,
     "loginViewportWidth": 960,
     "feedTypes": [
       {

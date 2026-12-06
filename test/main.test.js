@@ -17,7 +17,7 @@ function makeCtx(routes, { settings = {}, state = {} } = {}) {
     log: { warn() {}, info() {}, error() {} },
     network: {
       async fetch(url, init) {
-        calls.push({ url, headers: init?.headers || {} });
+        calls.push({ url, headers: init?.headers || {}, cache: init?.cache });
         const path = url.replace(/^https:\/\/[^/]+/, "");
         const key = Object.keys(routes).find((prefix) => path.startsWith(prefix));
         if (!key) return response(404, "not found");
@@ -259,9 +259,53 @@ test("sync：登录过期返回 loginRequired，不抛错", async () => {
   assert.deepEqual(await sync(ctx), { loginRequired: true });
 });
 
-test("sync：课程接口中途 401 也按登录失效处理", async () => {
+test("临时维护响应不会让已登录账号退出", async () => {
+  await assert.rejects(sync(makeCtx(fullRoutes({
+    "/api/v3/user/basic-info": () => response(200, "<html>维护中</html>"),
+  }))), /返回的不是 JSON/);
+  await assert.rejects(sync(makeCtx(fullRoutes({
+    "/v2/api/web/courses/list": {data: {}},
+  }))), /没拿到课程列表/);
+});
+
+test("sync：课程接口中途 401，账号仍有效时保留旧同步结果", async () => {
   const ctx = makeCtx(fullRoutes({ "/v2/api/web/logs/learn/101": () => response(401, "") }));
+  await assert.rejects(sync(ctx), /部分内容暂时无法访问/);
+  const checks = ctx.calls.filter(call => call.url.endsWith("/api/v3/user/basic-info"));
+  assert.equal(checks.length, 2);
+  assert.ok(checks.every(call => call.cache === "no-store"));
+  assert.equal(ctx.store.cache, undefined);
+});
+
+test("sync：账号在同步途中确实失效时提示登录", async () => {
+  let accountChecks = 0;
+  const ctx = makeCtx(fullRoutes({
+    "/api/v3/user/basic-info": () => ++accountChecks === 1
+      ? response(200, JSON.stringify(BASIC))
+      : response(200, JSON.stringify({ code: "50000", msg: "UNAUTHENTICATED" })),
+    "/v2/api/web/logs/learn/101": () => response(401, ""),
+  }));
   assert.deepEqual(await sync(ctx), { loginRequired: true });
+  assert.equal(accountChecks, 2);
+});
+
+test("sync：复核遇到网络错误时仍保留会话", async () => {
+  let accountChecks = 0;
+  const ctx = makeCtx(fullRoutes({
+    "/api/v3/user/basic-info": () => {
+      if (++accountChecks === 1) return response(200, JSON.stringify(BASIC));
+      throw new Error("网络暂不可用");
+    },
+    "/v2/api/web/logs/learn/101": () => response(401, ""),
+  }));
+  await assert.rejects(sync(ctx), /网络暂不可用/);
+  assert.equal(accountChecks, 2);
+});
+
+test("checkLogin：课程列表先返回 401 也要复核账号", async () => {
+  const ctx = makeCtx(fullRoutes({ "/v2/api/web/courses/list": () => response(401, "") }));
+  assert.equal((await checkLogin(ctx)).loggedIn, true);
+  assert.equal(ctx.calls.filter(call => call.url.endsWith("/api/v3/user/basic-info")).length, 1);
 });
 
 test("sync：某门课接口报错只记一笔，其余照常返回", async () => {
@@ -424,10 +468,10 @@ test("课件：关闭作业同步不读取课件和成绩，关闭考试仍读�
   assert.ok(!examOff.calls.some(c => c.url.includes('/v/exam/cover')));
 });
 
-test("课件：章节详情登录失效仍返回 loginRequired", async () => {
+test("课件：单个章节返回 401 不能让账号退出", async () => {
   const routes = cardsRoutes();
   routes['/mooc-api/v1/lms/learn/leaf_info/101/71/'] = () => response(401, '');
-  assert.deepEqual(await sync(makeCtx(routes)), { loginRequired: true });
+  await assert.rejects(sync(makeCtx(routes)), /部分内容暂时无法访问/);
 });
 
 test("课件：元数据失败不丢掉活动，也不缓存无效资源 ID，下次可重试", async () => {

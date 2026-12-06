@@ -4,6 +4,7 @@ import {sdk,esc,icon,iconButton,sheet,segmented,bindSegmented,bannerHtml,openLig
 import {COURSEWARE_PROGRESS_HINT,coursewareOfficialUrl} from './courseware-api.js';
 const app=document.getElementById('app');
 let snapshot=sdk.state,data=snapshot.data,month=null,selected='',type='',status='',view=data.host?.feed?.defaultView==='list'?'list':'month',syncing=false,error='';
+let recheckingLogin = false;
 let pageTimer=0,paneAnim='',pendingDelta=0;
 const WEEK=['日','一','二','三','四','五','六'];
 const manifest=()=>snapshot.manifest,tz=()=>snapshot.context?.timeZone||'Asia/Shanghai';
@@ -70,14 +71,40 @@ const emptyState=(text,ic='inbox')=>`<div class="empty"><div class="orb">${icon(
 
 function loggedOut(){
  const expired=data.loginState==='expired';
+ const recheck=expired&&data.account?.id;
+ const checking = recheckingLogin ? ' disabled' : '';
  app.className='page';
  app.innerHTML=header(false)+`<div class="stagger" style="display:contents">`+
-  `<section class="welcome${expired?' expired':''}" style="--i:0"><div class="orb">${icon(expired?'alert':'book')}</div><h2>${expired?'登录已过期':'连接你的雨课堂'}</h2><p>${expired?'重新登录后，作业、课件、考试和公告会继续同步和提醒。':'登录后，老师发布的作业、课件、考试和公告由课简整理和提醒。'}</p><button class="primary" id="login">${icon(expired?'refresh':'link')}${expired?'重新登录':'登录雨课堂'}</button></section>`+
+  `<section class="welcome${expired?' expired':''}" style="--i:0"><div class="orb">${icon(expired?'alert':'book')}</div><h2>${expired?'登录已过期':'连接你的雨课堂'}</h2><p>${expired?'重新登录后，作业、课件、考试和公告会继续同步和提醒。':'登录后，老师发布的作业、课件、考试和公告由课简整理和提醒。'}</p><button class="primary" id="login"${checking}>${icon(expired?'refresh':'link')}${expired?'重新登录':'登录雨课堂'}</button>${recheck?`<button class="secondary" id="recheck-login" aria-busy="${recheckingLogin}"${checking}>${recheckingLogin?'正在检查…':'检查已有登录'}</button>`:''}</section>`+
   `<p class="section-label" style="--i:1">登录后可以</p>`+
   `<div class="group perks" style="--i:2"><div class="row">${icon('bell')}<div class="row-copy"><span>新内容提醒</span><small>老师发布作业、课件、考试或公告时通知你</small></div></div><div class="row">${icon('clock')}<div class="row-copy"><span>截止前提醒</span><small>按你设定的时间，在截止前提醒一次</small></div></div><div class="row">${icon('calendar')}<div class="row-copy"><span>月历与课表</span><small>按日期整理成月历，也能写进课表事务</small></div></div></div>`+
   (error?bannerHtml(error,'err'):'')+
   `<p class="footnote center" style="--i:3">手机号验证码登录 · 课简不保存你的密码</p></div>`;
- document.getElementById('login').onclick=()=>request('ui.login');bindHeader();
+ const login=document.getElementById('login');
+ login.onclick=()=>request('ui.login');
+ const check=document.getElementById('recheck-login');
+ if (check) check.onclick = recheckSavedLogin;
+ bindHeader();
+}
+
+async function recheckSavedLogin() {
+ if (recheckingLogin || data.loginState !== 'expired' || !data.account?.id) return;
+ const expectedAccountId = data.account.id;
+ recheckingLogin = true;
+ error = '';
+ render();
+ try {
+  const saved = await sdk.request('login.check', {navigate: false, expectedAccountId});
+  if (saved?.loginState !== 'logged_in' || saved.account?.id !== expectedAccountId) {
+   throw new Error('暂时无法确认已有登录');
+  }
+  toast('已有登录已恢复');
+ } catch (failure) {
+  error = failure.message || '暂时无法确认登录状态，请重试';
+ } finally {
+  recheckingLogin = false;
+  if (data.loginState === 'expired') render();
+ }
 }
 
 function render(){
@@ -95,6 +122,7 @@ function render(){
   (showStatus?(choices.length>1?'<span class="sep"></span>':'')+chip('status','pending',status==='pending','未完成',counts.pending)+chip('status','done',status==='done','已完成',counts.done):'')+
   `</div>`:'';
  app.innerHTML=header(true)+pendingCard()+
+  `<button class="nav-row ignored-entry" id="lesson-slides">${icon('book')}<span class="row-copy">课后课件</span>${icon('next')}</button>`+
   `<button class="nav-row ignored-entry" id="ignored">${icon('inbox')}<span class="row-copy">已忽略</span><span class="muted">${ignoredItems().length} 项</span>${icon('next')}</button>`+
   segmented('view-seg',[{id:'month',label:'月历',icon:'calendar'},{id:'list',label:'列表',icon:'list'}],view)+
   filters+(data.lastError?bannerHtml(data.lastError,'err'):'')+
@@ -105,6 +133,15 @@ function render(){
  app.querySelectorAll('[data-status]').forEach(b=>b.onclick=()=>{status=status===b.dataset.status?'':b.dataset.status;render();});
  app.querySelectorAll('[data-pending]').forEach(b=>b.onclick=openPending);
  document.getElementById('ignored').onclick=openIgnored;
+ const slides = document.getElementById('lesson-slides');
+ slides.onclick = async () => {
+  slides.disabled = true;
+  try {
+   const {openLessonSlides} = await import('./lesson-slides.js');
+   if (slides.isConnected && sdk.state.data.loginState === 'logged_in') openLessonSlides();
+  } catch (error) { toast(error.message || '课后课件打开失败', 'err'); }
+  finally { slides.disabled = false; }
+ };
  bindMonth();bindItems(app);
  if(keepScroll!=null&&!paneAnim){const l=app.querySelector('.list-scroll');if(l)l.scrollTop=keepScroll;}
  if(paneAnim){const p=document.getElementById('pane');const cls=paneAnim;paneAnim='';if(p){p.classList.add(cls);p.addEventListener('animationend',()=>p.classList.remove(cls),{once:true});}}

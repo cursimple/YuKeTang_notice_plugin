@@ -74,7 +74,7 @@ function render(){
  ${nav('schedule','写进课表事务',h.addToSchedule?'已开启 · 按日期规则加入课表':'已关闭','list')}
  </div>
  <p class="section-label" style="--i:5">同步</p>
- <div class="group" style="--i:6">${nav('content','同步内容','作业、课件、考试、公告与往期范围','book')}${nav('downloads','已下载的附件',downloads==null?'正在读取…':downloads.length?`${downloads.length} 个文件 · ${fileSize(downloads.reduce((t,x)=>t+(x.size||0),0))}`:'还没有下载过附件','folder')}</div>
+ <div class="group" style="--i:6">${nav('content','同步内容','作业、课件、考试、公告与往期范围','book')}${nav('downloads','下载记录',downloads==null?'正在读取…':downloads.length?`${downloads.length} 个文件 · ${fileSize(downloads.reduce((t,x)=>t+(x.size||0),0))}`:'暂无下载文件','folder')}</div>
  <p class="section-label" style="--i:7">账号与组件</p>
  <div class="group" style="--i:8">
  <button class="nav-row" id="site-row">${icon('globe')}<span class="row-copy"><span>雨课堂站点</span><small>${esc(siteName())} · 换站点后需要重新登录</small></span><span class="chevron">${icon('next')}</span></button>
@@ -106,7 +106,7 @@ function openPanel(key){
  if(key==='reminder'){
   title='通知与同步';
   const due=selectField({id:'p-due',label:'截止前提醒',description:'按内容原始截止时间提前提醒一次',value:h.dueReminderHours,options:[[0,'不提醒'],[1,'提前 1 小时'],[3,'提前 3 小时'],[6,'提前 6 小时'],[12,'提前 12 小时'],[24,'提前 1 天'],[48,'提前 2 天']].map(([v,l])=>({value:v,label:l})),onPick:v=>action('host.update',{...state.data.host,dueReminderHours:Number(v)})});
-  const interval=selectField({id:'p-interval',label:'后台同步间隔',description:'手机系统可能推迟后台同步',value:h.syncIntervalMinutes??'',options:[[null,'组件默认（1 小时）'],[30,'30 分钟'],[60,'1 小时'],[120,'2 小时'],[240,'4 小时'],[480,'8 小时']].map(([v,l])=>({value:v??'',label:l})),onPick:v=>action('host.update',{...state.data.host,syncIntervalMinutes:v===''?null:Number(v)})});
+  const interval=selectField({id:'p-interval',label:'后台同步间隔',description:'手机休眠时可能推迟后台同步',value:h.syncIntervalMinutes??'',options:[[null,`组件默认（${state.manifest.extension.syncIntervalMinutes || 30} 分钟）`],[30,'30 分钟'],[60,'1 小时'],[120,'2 小时'],[240,'4 小时'],[480,'8 小时']].map(([v,l])=>({value:v??'',label:l})),onPick:v=>action('host.update',{...state.data.host,syncIntervalMinutes:v===''?null:Number(v)})});
   body=`<div class="group">${row('新内容通知','老师发布作业、考试或公告时提醒',toggle('notifyNew',h.notifyNew,'新内容通知'),'bell')}${row('自动忽略逾期任务','开启后隐藏已截止的作业和考试（含已完成），并停止提醒；手动恢复的内容除外',toggle('ignoreOverdue',h.ignoreOverdue===true,'自动忽略逾期任务'),'inbox')}</div><p class="section-label">提醒时间</p><div class="group">${due.html}</div><p class="section-label">同步</p><div class="group">${interval.html}</div>`;
   binds.push(due,interval);
  }
@@ -137,10 +137,10 @@ function openPanel(key){
   binds.push(src,tm);
  }
  else if(key==='downloads'){
-  title='已下载的附件';
+  title='下载记录';
   const list=downloads||[];
-  body=list.length?`<p class="muted" style="margin:0 4px">只保存在课简里，移除组件时会一起删除</p><div class="group">${list.map(x=>`<div class="row dl-row"><span class="type-tile">${icon('file')}</span><button class="row-copy dl-open" data-open="${esc(x.id)}"><span>${esc(x.name)}</span><small>${fileSize(x.size||0)} · ${esc(friendlyTime(x.savedAt,tz(),Date.now()))}下载</small></button><button class="icon-btn" data-del="${esc(x.id)}" aria-label="删除">${icon('trash')}</button></div>`).join('')}</div>`
-   :`<div class="empty"><div class="orb">${icon('folder')}</div><p>还没有下载过附件<br>在公告详情里点「下载」后会出现在这里</p></div>`;
+  body=list.length?`<p class="muted" style="margin:0 4px">移除组件时会删除这些文件</p><div class="group">${list.map(x=>`<div class="row dl-row"><span class="type-tile">${icon('file')}</span><button class="row-copy dl-open" data-open="${esc(x.id)}"><span>${esc(x.name)}</span><small>${fileSize(x.size||0)} · ${esc(friendlyTime(x.savedAt,tz(),Date.now()))}下载</small></button>${sdk.capabilities?.slideExport ? `<button class="icon-btn" data-share="${esc(x.id)}" aria-label="分享">${icon('send')}</button>` : ''}<button class="icon-btn" data-del="${esc(x.id)}" aria-label="删除">${icon('trash')}</button></div>`).join('')}</div>`
+   :`<div class="empty"><div class="orb">${icon('folder')}</div><p>暂无下载文件<br>下载的课件和公告附件会出现在这里</p></div>`;
  }
  sheet(title,body,(root,close)=>{
   const done=()=>{panel='';close();};
@@ -153,6 +153,7 @@ function openPanel(key){
   root.querySelectorAll('[data-type-kind]').forEach(i=>i.onchange=()=>{const next=clone(state.data.host);next[key].includedTypes=[...root.querySelectorAll('[data-type-kind]:checked')].map(x=>x.dataset.type);action('host.update',next);});
   root.querySelectorAll('[data-rule]').forEach(i=>i.onchange=()=>ruleChange(i.dataset.rule,i.dataset.ruleKey,i.type==='number'?Number(i.value):i.value));
   root.querySelectorAll('[data-open]').forEach(b=>b.onclick=async()=>{try{await sdk.request('media.openSaved',{id:b.dataset.open});}catch(e){toast(e.message||'打开失败','err');loadDownloads();}});
+  root.querySelectorAll('[data-share]').forEach(b=>b.onclick=async()=>{try{await sdk.request('media.shareSaved',{id:b.dataset.share});}catch(e){toast(e.message||'分享失败','err');}});
   root.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{const row=b.closest('.dl-row');row?.classList.add('leaving');try{await sdk.request('media.delete',{id:b.dataset.del});toast('已删除');}catch(e){toast(e.message||'删除失败','err');}setTimeout(loadDownloads,180);});
  },{back:previousPanel.startsWith('rule:')&&key==='schedule',onClose:()=>{panel='';}});
 }
