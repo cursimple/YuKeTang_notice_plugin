@@ -11,10 +11,11 @@ export function rainTools(snapshot) {
       ['缓存内容',`${data.items?.length||0} 项`],['最近错误',data.lastError||'无'],
     ]);
   };
-  return createTools({sdk,snapshot,icon,esc,toast,mark:'book',subtitle:'整理课堂消息，及时跟进每一项安排。',aboutFeatures:[
-    {icon:'calendar',title:'课堂日历',description:'按日期查看作业、考试和课程公告'},
-    {icon:'bell',title:'提醒与事务',description:'新内容与截止提醒，可同步到课表事务'},
-    {icon:'list',title:'桌面待办',description:'通过专属小组件查看课堂待办'},
+  return createTools({sdk,snapshot,icon,esc,toast,mark:'book',subtitle:'按课程浏览课件，整理每一项作业、考试与公告。',aboutFeatures:[
+    {icon:'book',title:'全部课程与课件',description:'涵盖在读与已归档课程，支持搜索、预览及导出 PDF / 图片'},
+    {icon:'calendar',title:'作业日历与列表',description:'按日期查看作业、考试和课程公告'},
+    {icon:'bell',title:'提醒与课表事务',description:'新内容与截止提醒，可同步到课表事务'},
+    {icon:'list',title:'桌面待办小组件',description:'通过专属小组件查看课堂待办'},
   ],features:[
     {id:'sync',title:'同步检查',description:'查看登录、同步时间和内容数量',icon:'sync',render(ctx){
       const {root,card}=ctx;

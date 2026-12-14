@@ -33,14 +33,14 @@ for (const item of tasks.slice(0,8)) {
   const row = document.createElement('article');row.className='task';row.dataset.action='feed';
   const meta = document.createElement('div');meta.className='meta';
   const type = state.manifest.extension.feedTypes.find(type=>type.id===item.type);
-  meta.textContent = [item.category==='课件'?texts.courseware:texts.types[item.type] || type?.label,item.course].filter(Boolean).join(' · ');
+  meta.textContent = [item.category==='课件'?texts.courseware:texts.types[item.type] || type?.label,item.course].filter(Boolean).join(' ');
   const title = document.createElement('div');title.className='title';title.textContent=item.title;
   const timing = document.createElement('div');timing.className='when';
   const at = moment(item);
   if (at != null) {
     const date = new Intl.DateTimeFormat(language,{timeZone:context.timeZone,month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(at));
     timing.textContent = `${date} ${item.startAt > now ? texts.start : texts.due}`;
-    if (item.dueAt < now) {timing.classList.add('late');timing.textContent += ` · ${texts.late}`;}
+    if (item.dueAt < now) {timing.classList.add('late');timing.textContent += ` ${texts.late}`;}
   }
   row.append(meta,title,timing);list.append(row);
 }

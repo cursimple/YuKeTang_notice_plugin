@@ -4,8 +4,10 @@ import { createSlideSvg, prepareSlideLayout, decodeSlideImage } from './coursewa
 
 let activeReader;
 
-export function openCoursewareReader(item) {
+export function openCoursewareReader(item, options = {}) {
   activeReader?.();
+  const showOfficial = options.showOfficial !== false;
+  const backLabel = options.backLabel || '返回课件详情';
   const previousFocus = document.activeElement;
   const sheet = document.getElementById('sheet');
   if (sheet) { sheet.inert = true; sheet.setAttribute('aria-hidden', 'true'); }
@@ -13,21 +15,22 @@ export function openCoursewareReader(item) {
   root.id = 'courseware-reader'; root.className = 'courseware-reader';
   root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-label', '阅读课件');
   const button = (id, ic, name) => `<button class="icon" id="${id}" aria-label="${name}">${icon(ic)}</button>`;
-  root.innerHTML = `<header class="cr-header">${button('cr-back','prev','返回课件详情')}<h2>${esc(item.title)}</h2><button class="secondary cr-rotate" id="cr-rotate">${icon('rotate')}<span>横屏</span></button></header>
+  root.innerHTML = `<header class="cr-header">${button('cr-back','prev',backLabel)}<h2>${esc(item.title)}</h2><button class="secondary cr-rotate" id="cr-rotate">${icon('rotate')}<span>横屏</span></button></header>
     <div class="cr-stage"><div class="cr-page" hidden></div><div class="cr-status" role="status"></div></div>
     <footer class="cr-controls"><div class="cr-paging">${button('cr-prev','prev','上一页')}<label class="cr-number"><input id="cr-page-number" type="number" min="1" inputmode="numeric" aria-label="跳转到页码"><span id="cr-total"></span></label>${button('cr-next','next','下一页')}</div>
-    <div class="cr-zoom">${button('cr-out','zoomOut','缩小')}<span class="cr-percent" role="status"></span>${button('cr-in','zoomIn','放大')}${button('cr-fit','refresh','适应页面')}</div><button class="cr-quality secondary" hidden></button><div class="cr-help cr-gesture-help">单击放大 · 左右翻页 · 双指缩放</div><div class="cr-official"><p class="cr-help">${esc(COURSEWARE_PROGRESS_HINT)}</p><button class="secondary" id="cr-official">前往雨课堂</button><div class="cr-official-error" role="alert" hidden></div></div></footer>`;
+    <div class="cr-zoom">${button('cr-out','zoomOut','缩小')}<span class="cr-percent" role="status"></span>${button('cr-in','zoomIn','放大')}${button('cr-fit','refresh','适应页面')}</div><button class="cr-quality secondary" hidden></button><div class="cr-help cr-gesture-help">单击放大，左右翻页，双指缩放</div>${showOfficial ? `<div class="cr-official"><p class="cr-help">${esc(COURSEWARE_PROGRESS_HINT)}</p><button class="secondary" id="cr-official">前往雨课堂</button><div class="cr-official-error" role="alert" hidden></div></div>` : '<div class="cr-official-error" role="alert" hidden></div>'}</footer>`;
   document.body.append(root);
   const find = id => root.querySelector('#' + id);
   const stage = root.querySelector('.cr-stage'), page = root.querySelector('.cr-page');
   const status = root.querySelector('.cr-status'), quality = root.querySelector('.cr-quality');
   const input = find('cr-page-number');
-  find('cr-official').onclick = async () => {
-    const control = find('cr-official'), error = root.querySelector('.cr-official-error');
+  const officialBtn = find('cr-official');
+  if (officialBtn) officialBtn.onclick = async () => {
+    const control = officialBtn, error = root.querySelector('.cr-official-error');
     if (control.disabled) return;
     control.disabled = true; control.setAttribute('aria-busy', 'true'); error.hidden = true;
     control.innerHTML = '<span class="spinner"></span>前往雨课堂';
-    try { await sdk.request('ui.openExternal', { url: coursewareOfficialUrl(item, sdk.state.data.settings?.site) }); }
+    try { await sdk.request('ui.openExternal', { url: options.officialUrl || coursewareOfficialUrl(item, sdk.state.data.settings?.site) }); }
     catch (failure) { error.textContent = failure.message || '雨课堂打开失败，请重试'; error.hidden = false; }
     finally { control.disabled = false; control.removeAttribute('aria-busy'); control.textContent = '前往雨课堂'; }
   };
@@ -120,8 +123,11 @@ export function openCoursewareReader(item) {
     page.hidden = true; imageLoaded = false; message('正在读取课件…');
     documentData = undefined; controls();
     try {
-      const data = await readCourseware(item, { site: sdk.state.data.settings?.site, signal: currentController.signal });
+      const data = options.loadPages
+        ? await options.loadPages(currentController.signal)
+        : await readCourseware(item, { site: sdk.state.data.settings?.site, signal: currentController.signal });
       if (closed || request !== sequence) return;
+      if (!Array.isArray(data?.pages) || !data.pages.length) throw new Error('这份课件没有可预览的页面');
       documentData = data; index = Math.min(index, data.pages.length - 1); show();
     } catch (error) {
       if (!closed && request === sequence) message(timedOut ? '课件读取超时，请重试' : error.message || '课件读取失败，请重试', true);

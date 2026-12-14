@@ -72,9 +72,28 @@ if(p.includes('/cards/detlist/')){
  if(new URLSearchParams(location.search).get('fixture')==='real')return browserFetch('/__preview/courseware-detail.json',{signal:init.signal});
  value=window.previewCoursewareFail?{errcode:12,errmsg:'课件读取失败，请重试'}:{errcode:0,errmsg:'Success',data:{Title:'学习共享课指南',Width:960,Height:540,Slides:[1,2,3].map(n=>({PageIndex:n,Cover:window.previewImageFail&&n===1?'/__preview/missing-slide.svg':'/__preview/courseware-page-'+n+'.svg'}))}};
 }
-if(p==='/v2/api/web/courses/list')value={data:{list:[{classroom_id:101,course:{name:'计算机网络',university_id:2797},name:'网络工程一班'}]}};
-if(p==='/v2/api/web/logs/learn/101')value={data:{activities:[{type:14,courseware_id:'924887654321234567',title:'第四章 · 传输层'}]}};
-if(p.endsWith('/student/lesson-info'))value={code:0,data:{presentationIds:['slides-1','slides-2'],lessonName:'第四章 · 传输层'}};
+if(p==='/v2/api/web/courses/list')value={data:{list:[
+ {classroom_id:101,course:{name:'计算机网络',university_id:2797,university_mini_logo:'/__preview/university-logo.svg'},name:'网络工程一班',teacher:{name:'张老师',avatar:'/__preview/teacher-1.svg'},term:202601,top_time:1760000000,create_time:1759000000,students_count:68},
+ {classroom_id:102,course:{name:'算法与数据结构',university_id:2797,university_mini_logo:'/__preview/university-logo.svg'},name:'计科 2401 班',teacher:{name:'李教授',avatar:'/__preview/teacher-2.svg'},term:202601,top_time:0,create_time:1758900000,students_count:74},
+ {classroom_id:103,course:{name:'高等数学',university_id:2797,university_mini_logo:'/__preview/university-logo.svg'},name:'工科实验班',teacher:{name:'王老师',avatar:'/__preview/teacher-3.svg'},term:202502,top_time:0,create_time:1740000000,students_count:92},
+]}};
+if(p==='/v/course_meta/my_archive_courses')value={data:{classrooms:[
+ {id:201,course:{name:'离散数学',university_id:2797,university_mini_logo:'/__preview/university-logo.svg'},name:'计科 2401 班',teacher:{name:'赵老师',avatar:'/__preview/teacher-4.svg'},create_time:'2025-12-08 12:18:24',students_count:64},
+ {id:202,course:{name:'Python 程序设计及应用',university_id:2797,university_mini_logo:'/__preview/university-logo.svg'},name:'通识选修二班',teacher:{name:'周老师'},create_time:'2025-06-15 09:00:00',students_count:120},
+]}};
+if(p==='/v2/api/web/logs/learn/101')value={data:{activities:[
+ {type:14,courseware_id:'924887654321234567',title:'第四章 · 传输层协议与拥塞控制',create_time:Date.parse('2026-10-03T08:00:00+08:00'),is_finished:true},
+ {type:2,courseware_id:'3002',title:'第一章预习课件',create_time:Date.parse('2026-10-02T11:45:00+08:00')},
+ {type:14,courseware_id:'924887654321234568',title:'第三章 · 网络层路由算法',create_time:Date.parse('2026-09-26T08:00:00+08:00'),is_finished:true},
+ {type:14,courseware_id:'924887654321234569',title:'实验课 · Wireshark 抓包演示',create_time:Date.parse('2026-10-03T11:50:00+08:00'),is_finished:false},
+]}};
+if(p==='/v2/api/web/logs/learn/201')value={data:{activities:[
+ {type:14,courseware_id:'924887654321234901',title:'图论与最短路径复习课',create_time:Date.parse('2025-12-01T14:00:00+08:00'),is_finished:true},
+]}};
+if(p.startsWith('/v2/api/web/logs/learn/')&&p!=='/v2/api/web/logs/learn/101'&&p!=='/v2/api/web/logs/learn/201')value={data:{activities:[
+ {type:14,courseware_id:'924887654321234700',title:'绪论与课程导览',create_time:Date.parse('2026-09-10T08:00:00+08:00'),is_finished:true},
+]}};
+if(p.endsWith('/student/lesson-info'))value={code:0,data:{presentationIds:['slides-1','slides-2'],lessonName:'第四章 · 传输层协议与拥塞控制'}};
 if(p.endsWith('/student/ppt'))value={code:0,data:{slideList:[1,2,3].map(index=>({index,cover:'https://changjiang-private-qn.yuketang.cn/slide/demo-'+index+'.jpg'}))}};
 return {ok:true,status:200,url:location.href,json:async()=>value,text:async()=>JSON.stringify(value)};};
 window.__errors=[];window.addEventListener('error',e=>__errors.push(e.message));window.addEventListener('unhandledrejection',e=>__errors.push(String(e.reason)));
@@ -93,6 +112,16 @@ http.createServer(async(req,res)=>{
   if(u.pathname==='/__preview/avatar.svg'){
    res.writeHead(200,{'Content-Type':'image/svg+xml','Cache-Control':'no-store'});
    res.end('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" fill="#cbe7dc"/><circle cx="48" cy="36" r="16" fill="#27684f"/><path d="M16 96v-8a32 32 0 0 1 64 0v8" fill="#27684f"/><circle cx="77" cy="19" r="7" fill="#e59b46"/></svg>');return;
+  }
+  if(/^\/__preview\/teacher-[1-4]\.svg$/.test(u.pathname)){
+   const idx=Number(u.pathname.match(/(\d)\.svg$/)[1])-1;
+   const palettes=[['#e2d9ff','#523dc2'],['#d5ecff','#1c64a8'],['#d4f4e8','#167a58'],['#ffe2d9','#b84733']][idx];
+   res.writeHead(200,{'Content-Type':'image/svg+xml','Cache-Control':'no-store'});
+   res.end(`<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" fill="${palettes[0]}"/><circle cx="48" cy="36" r="17" fill="${palettes[1]}"/><path d="M18 96v-6a30 30 0 0 1 60 0v6" fill="${palettes[1]}"/></svg>`);return;
+  }
+  if(u.pathname==='/__preview/university-logo.svg'){
+   res.writeHead(200,{'Content-Type':'image/svg+xml','Cache-Control':'no-store'});
+   res.end('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" fill="none" stroke="#000" stroke-width="6"/><circle cx="60" cy="60" r="40" fill="none" stroke="#000" stroke-width="2.5"/><path d="M60 26l26 14v22c0 16-11 28-26 34-15-6-26-18-26-34V40l26-14zm0 11L44 46v15c0 10 7 18 16 23 9-5 16-13 16-23V46L60 37z" fill="#000"/></svg>');return;
   }
   if(u.pathname==='/'){
    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});

@@ -36,7 +36,7 @@ export const bannerHtml = (text, tone='info') =>
   `<div class="banner ${{ok:1,err:1,info:1}[tone]?tone:'info'}">${esc(text)}</div>`;
 
 export const segmented = (id, items, value) => `<div class="segs" role="tablist" id="${id}"><span class="seg-thumb" aria-hidden="true"></span>${items.map(i=>
-  `<button type="button" data-seg="${esc(i.id)}" role="tab" aria-selected="${i.id===value}" class="${i.id===value?'on':''}">${i.icon?icon(i.icon):''}${esc(i.label)}</button>`).join('')}</div>`;
+  `<button type="button" data-seg="${esc(i.id)}" role="tab" aria-selected="${i.id===value}" class="${i.id===value?'on':''}">${i.icon?icon(i.icon):''}<span>${esc(i.label)}</span>${i.badge?`<span class="seg-badge">${esc(i.badge)}</span>`:''}</button>`).join('')}</div>`;
 
 const segLast = new Map();
 
@@ -200,7 +200,7 @@ export function openLightbox(images, index = 0) {
   const img = document.createElement('img');
   img.alt = images[i].name || '图片'; img.draggable = false;
   const hint = document.createElement('div'); hint.className = 'lb-hint';
-  hint.textContent = images.length > 1 ? '双指缩放 · 双击放大 · 左右滑动切换' : '双指缩放 · 双击放大 · 点击空白处关闭';
+  hint.textContent = images.length > 1 ? '双指缩放，双击放大，左右滑动切换' : '双指缩放，双击放大，点击空白处关闭';
   const count = document.createElement('div'); count.className = 'lb-count';
   const closeBtn = document.createElement('button');
   closeBtn.className = 'icon-btn lb-close'; closeBtn.setAttribute('aria-label', '关闭'); closeBtn.innerHTML = icon('close');

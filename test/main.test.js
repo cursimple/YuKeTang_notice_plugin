@@ -218,7 +218,7 @@ test("sync：当前学期优先，同时保留往期公告，不拉往期作业�
   assert.equal(hw.course, "数据结构");
   assert.equal(hw.dueAt, 1790700000000);
   assert.equal(hw.done, false);
-  assert.match(hw.summary, /作业 · 绪论 · 已答 3\/10/);
+  assert.match(hw.summary, /作业 绪论 已答 3\/10/);
 
   assert.equal(byId["homework:101:2"].done, true);
   assert.ok(ctx.calls.some((c) => c.url.includes("leaf_info/101/2/")));
@@ -229,7 +229,7 @@ test("sync：当前学期优先，同时保留往期公告，不拉往期作业�
   const exam = byId["exam:101:777"];
   assert.equal(exam.dueAt, 1790800000000);
   assert.equal(exam.startAt, 1790750000000);
-  assert.match(exam.summary, /未作答 · 20 题 · 100 分/);
+  assert.match(exam.summary, /未作答 20 题 100 分/);
 
   const ann = byId["announcement:101:31"];
   assert.equal(ann.content, "周三的课\n改到周五");

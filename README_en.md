@@ -8,6 +8,7 @@ The component owns authentication, synchronization and its login/settings/calend
 
 ## Features
 
+- Courses & courseware home tab (active and archived courses with search/filtering, per-course classroom PPT and self-study courseware preview and PDF / image ZIP export), paired with the Assignments tab for calendar/list reminders.
 - New-content notices and configurable deadline reminders.
 - Owned month calendar and list, with historical notices visually subdued.
 - Full content, images and retained attachments.
@@ -16,7 +17,7 @@ The component owns authentication, synchronization and its login/settings/calend
 
 ## Installation and sign-in
 
-Current version: **1.3.10**.
+Current version: **1.4.0**.
 
 Requires plugin **API 11** or later. The component rechecks the saved session when a course request fails authentication. If sign-in has been marked expired, select **检查已有登录** (Check saved sign-in) to verify the session again.
 

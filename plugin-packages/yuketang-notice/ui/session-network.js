@@ -22,14 +22,16 @@ export function sessionFetch(sdk, fallback = globalThis.fetch?.bind(globalThis))
     signal?.addEventListener('abort', abort, {once:true});
     // A rotation persisted for another site must not be sent to this one.
     try { pageSession.setIdentity(new URL(String(url)).host); } catch (_) {}
+    const identity = pageSession.identity;
     // Rotated credentials from earlier responses win over the caller's stale values.
     sdk.request('network.session.fetch', {requestId, url:String(url), method:init.method || 'GET',
       headers:pageSession.headers(init.headers || {}), body:init.body || '', referrer:init.referrer || '', timeoutMs:init.timeoutMs || 20000})
       .then(result => {
+        if (settled) return;
         try {
           // The host persists response cookies before replying; anything it also surfaces here
           // (Set-Auth / Set-Cookie) is kept so the next request can reuse it.
-          pageSession.absorbResponse(result);
+          if (pageSession.identity === identity) pageSession.absorbResponse(result);
           done(null, new Response([204,205,304].includes(result.status)?null:result.body, {status:result.status,
             headers:result.contentType?{'Content-Type':result.contentType}:{}}));
         } catch(error) { done(error); }

@@ -2,9 +2,10 @@
 body.tools-open{overflow:hidden}
 .tool-screen{position:fixed;inset:0;z-index:20;overflow:auto;overscroll-behavior:contain;background:var(--bg);color:var(--text);font-size:calc(14px * var(--font-scale,1));animation:tool-enter 220ms var(--ease);scrollbar-gutter:stable}
 .tool-page{max-width:620px;margin:auto;padding:8px 16px max(24px,env(safe-area-inset-bottom));min-height:100%}
-.tool-top{display:flex;align-items:center;gap:16px;min-height:64px;margin-bottom:16px;position:sticky;top:-8px;z-index:1;background:var(--bg);padding:8px 0}
-.tool-top h1{font-size:1.35em;line-height:1.4;font-weight:600;margin:0;outline:0}
-.tool-screen .tool-circle{width:48px;height:48px;border-radius:50%;background:var(--accent-soft);color:var(--on-soft);display:inline-grid;place-items:center;flex:none}
+.tool-top{display:flex;align-items:center;gap:12px;min-height:52px;margin-bottom:14px;position:sticky;top:-8px;z-index:1;background:var(--bg);padding:6px 0}
+.tool-top h1{font-size:1.25em;line-height:1.4;font-weight:600;margin:0;outline:0}
+.tool-screen .tool-circle{width:38px;height:38px;border-radius:50%;background:var(--accent-soft);color:var(--on-soft);display:inline-grid;place-items:center;flex:none}
+.tool-screen .tool-circle svg{width:20px;height:20px}
 .tool-card{border:1px solid var(--line);border-radius:20px;background:var(--tool-surface);padding:16px;margin-bottom:16px;overflow-wrap:anywhere}
 .tool-card h2{font-size:1.1em;margin:0 0 12px}
 .tool-menu{display:flex;flex-direction:column;gap:12px}

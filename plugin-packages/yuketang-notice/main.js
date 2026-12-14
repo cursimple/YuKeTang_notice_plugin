@@ -448,7 +448,7 @@ async function homeworkOf(api, course, state, now) {
       category: label,
       dueAt: cached?.dueAt || null,
       done,
-      summary: [label, chapter, progressText(leaf)].filter(Boolean).join(" · "),
+      summary: [label, chapter, progressText(leaf)].filter(Boolean).join(" "),
       url: api.courseUrl(course.cid),
       historical: false,
     });
@@ -507,7 +507,7 @@ async function coursewareOf(api, course, state, now, failures) {
       dueAt,
       done,
       summary: ["课件", leaf?.leaf_chapter_title?.trim(), progress, done ? "已读完" : "待阅读",
-        dueAt ? "" : "未设截止时间"].filter(Boolean).join(" · "),
+        dueAt ? "" : "未设截止时间"].filter(Boolean).join(" "),
       url: api.courseUrl(course.cid),
       historical: false,
     };
@@ -555,7 +555,7 @@ async function examsOf(api, course, state, now) {
         status?.label,
         exam.problem_count ? `${exam.problem_count} 题` : "",
         exam.total_score ? `${exam.total_score} 分` : "",
-      ].filter(Boolean).join(" · "),
+      ].filter(Boolean).join(" "),
       url: api.courseUrl(course.cid),
       historical: false,
     });

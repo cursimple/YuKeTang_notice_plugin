@@ -21,7 +21,7 @@ const walk = (dir) => {
     const full = path.join(dir, name);
     if (fs.statSync(full).isDirectory()) { walk(full); continue; }
     const rel = path.relative(src, full).split(path.sep).join("/");
-    if (rel === "checksums.json" || rel === "signature.json" || name === ".DS_Store") continue;
+    if (rel === "checksums.json" || rel === "signature.json" || name === ".DS_Store" || name === ".gitkeep") continue;
     files[rel] = crypto.createHash("sha256").update(fs.readFileSync(full)).digest("hex");
   }
 };
@@ -31,7 +31,9 @@ console.log(`checksums.json: ${Object.keys(files).length} files`);
 NODE
 
 mkdir -p "$out"
-rm -f "$out/$zip_name"
-(cd "$src" && zip -qrX "$out/$zip_name" . -x '*.DS_Store')
+work="$(mktemp -d "$out/.pack-XXXXXXXX")"
+trap 'rm -f "$work/$zip_name"; rmdir "$work"' EXIT
+(cd "$src" && zip -9qrXD "$work/$zip_name" . -x '*.DS_Store' '*.gitkeep')
+mv "$work/$zip_name" "$out/$zip_name"
 printf '{\n  "filename": "%s",\n  "version": "v%s"\n}\n' "$zip_name" "$version" > "$out/manifest.json"
 echo "packed: dist/$zip_name"

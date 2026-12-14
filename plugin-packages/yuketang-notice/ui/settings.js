@@ -16,7 +16,7 @@ const row=(title,description,field,ic='',tag='label')=>`<${tag} class="row${tag=
 const inputRow=(title,description,field,ic='')=>row(title,description,field,ic,'div');
 const types=()=>state.manifest.extension.feedTypes||[];
 const typeChoices=(key,included)=>types().map(t=>`<label class="row pressable"><span class="type-tile" style="color:${esc(t.color)}">${icon(typeIcons[t.id]||(t.kind==='notice'?'bell':'file'))}</span><span class="row-copy"><span>${esc(t.label)}</span></span><input aria-label="${esc(t.label)}" role="switch" type="checkbox" data-type-kind="${key}" data-type="${esc(t.id)}" ${included==null||included.includes(t.id)?'checked':''}></label>`).join('');
-const nav=(key,title,desc,name,extra='')=>`<button class="nav-row" data-panel="${key}"${extra}>${icon(name)}<span class="row-copy"><span>${title}</span><small>${esc(desc)}</small></span><span class="chevron">${icon('next')}</span></button>`;
+const nav=(key,title,desc,name,extra='')=>`<button class="nav-row menu-row" data-panel="${key}"${extra}><span class="menu-tile">${icon(name)}</span><span class="row-copy"><span>${title}</span>${desc?`<small>${esc(desc)}</small>`:''}</span><span class="chevron">${icon('next')}</span></button>`;
 const tz=()=>state.context?.timeZone||'Asia/Shanghai';
 const siteSpec=()=>state.manifest.extension.settings.find(x=>x.key==='site');
 function siteName(){const s=siteSpec();return s.options.find(x=>x.value===(state.data.settings.site||s.default))?.label||'';}
@@ -30,7 +30,7 @@ async function action(command,payload={},{quiet=true}={}){
   // A saved session is gone; the persisted rotation must not outlive it.
   if(command==='logout')pageSession.reset();
   if(result?.host)state={...state,data:result};
-  if(command==='sync')toast(result?.count!=null?`同步完成 · ${result.count} 条内容`:'同步完成');
+  if(command==='sync')toast(result?.count!=null?`已同步 ${result.count} 条内容`:'同步完成');
   else if(!quiet)toast('已保存');
  }catch(e){toast(e.message||'操作未完成，请重试','err');}
  finally{if(command==='sync'){busy='';refresh(0);}else refresh();}
@@ -57,32 +57,39 @@ function render(){
  const avatarUrl=signed?normalizeAvatarUrl(d.account?.avatar):'';
  const avatar=avatarUrl?`<img src="${esc(avatarUrl)}" alt="" loading="eager">`
   :(signed&&name?esc([...name][0]):icon(signed?'user':'lock'));
+ const statusPill=signed?'<span class="pill done">已连接</span>':expired?'<span class="pill notice">已过期</span>':'<span class="pill neutral">未登录</span>';
  const statusLine=!signed?`${icon('info')}<span>登录后，课简会按这里的设置同步和提醒</span>`
   :d.lastError?`${icon('alert')}<span>${esc(d.lastError)}</span>`
   :busy==='sync'?`<span class="spinner"></span><span>正在同步课堂内容…</span>`
   :`${icon('check')}<span>${d.lastSyncAt?`上次同步：${esc(friendlyTime(d.lastSyncAt,tz(),state.context?.nowMillis||Date.now()))}`:'已连接，可以立即同步'}</span>`;
  const keepY=window.scrollY;
- app.innerHTML=`<header class="bar"><button class="tonal-btn" id="back" aria-label="返回">${icon('back')}</button><h1>雨课堂设置</h1></header>
+ app.innerHTML=`<header class="bar"><button class="icon" id="back" aria-label="返回">${icon('back')}</button><h1>雨课堂设置</h1></header>
  <div style="display:contents">
- <section class="account-card${signed?'':' off'}" style="--i:0"><span class="avatar">${avatar}</span><span class="row-copy"><strong>${esc(signed?name||'已连接雨课堂':expired?'登录已过期':'还未登录')}</strong><small>${esc(signed?[d.account?.school,siteName()].filter(Boolean).join(' · '):siteName()+' · 登录后开始同步')}</small></span>${signed?'':`<button class="primary small" id="login">${expired?'重新登录':'登录'}</button>`}</section>
- <div class="sync-card" style="--i:1"><button class="primary" id="feed">${icon(signed?'calendar':'link')}${signed?'打开我的课堂':'登录并连接'}</button>${signed?`<button class="tonal-btn${busy==='sync'?' spin':''}" id="sync" aria-label="立即同步"${busy==='sync'?' disabled':''}>${icon('sync')}</button>`:''}</div>
- <div class="sync-status${signed&&d.lastError?' err':''}" style="--i:2">${statusLine}</div>
- <p class="section-label" style="--i:3">提醒与显示</p>
- <div class="group" style="--i:4">
- ${nav('reminder','通知与同步',`${h.notifyNew?'新内容提醒已开':'新内容提醒已关'} · ${h.dueReminderHours?`截止前 ${h.dueReminderHours} 小时提醒`:'不提醒截止'}`,'bell')}
- ${nav('feed','侧边栏页面',h.showInSidebar?`已开启 · 默认${h.feed.defaultView==='list'?'列表':'月历'}`:'已关闭','calendar')}
- ${nav('schedule','写进课表事务',h.addToSchedule?'已开启 · 按日期规则加入课表':'已关闭','list')}
+ <section class="account-hero${signed?'':' off'}" style="--i:0">
+  <div class="account-card${signed?'':' off'}">
+   <span class="avatar">${avatar}</span>
+   <span class="row-copy"><strong>${esc(signed?name||'已连接雨课堂':expired?'登录已过期':'还未登录')}</strong><small>${esc(signed?[d.account?.school,siteName()].filter(Boolean).join(' '):siteName()+' 登录后开始同步')}</small></span>
+   ${statusPill}
+  </div>
+  <div class="sync-status${signed&&d.lastError?' err':''}">${statusLine}</div>
+  <div class="sync-card"><button class="primary" id="feed">${icon(signed?'book':'link')}${signed?'打开我的课堂':'登录并连接'}</button>${signed?`<button class="tonal-btn${busy==='sync'?' spin':''}" id="sync" aria-label="立即同步"${busy==='sync'?' disabled':''}>${icon('sync')}</button>`:''}</div>
+ </section>
+ <p class="section-label" style="--i:1">提醒与显示</p>
+ <div class="group menu-group" style="--i:2">
+ ${nav('reminder','通知与同步',`${h.notifyNew?'新内容提醒已开':'新内容提醒已关'}，${h.dueReminderHours?`截止前 ${h.dueReminderHours} 小时提醒`:'不提醒截止'}`,'bell')}
+ ${nav('feed','侧边栏页面',h.showInSidebar?`已开启，默认显示${h.feed.defaultView==='list'?'列表':'月历'}`:'已关闭','calendar')}
+ ${nav('schedule','写进课表事务',h.addToSchedule?'已开启，按日期规则加入课表':'已关闭','list')}
  </div>
- <p class="section-label" style="--i:5">同步</p>
- <div class="group" style="--i:6">${nav('content','同步内容','作业、课件、考试、公告与往期范围','book')}${nav('downloads','下载记录',downloads==null?'正在读取…':downloads.length?`${downloads.length} 个文件 · ${fileSize(downloads.reduce((t,x)=>t+(x.size||0),0))}`:'暂无下载文件','folder')}</div>
- <p class="section-label" style="--i:7">账号与组件</p>
- <div class="group" style="--i:8">
- <button class="nav-row" id="site-row">${icon('globe')}<span class="row-copy"><span>雨课堂站点</span><small>${esc(siteName())} · 换站点后需要重新登录</small></span><span class="chevron">${icon('next')}</span></button>
- <button class="nav-row" id="relogin">${icon(signed?'swap':'user')}<span class="row-copy"><span>${signed?'切换账号 / 重新登录':'登录雨课堂'}</span><small>${signed?'换账号或登录过期时使用':'登录后才能同步课堂内容'}</small></span><span class="chevron">${icon('next')}</span></button>
- ${signed?`<button class="nav-row danger" id="logout">${icon('logout')}<span class="row-copy"><span>退出登录</span><small>清除已同步的内容，保留设置和已下载的附件</small></span></button>`:''}
- <button class="nav-row danger" id="remove">${icon('trash')}<span class="row-copy"><span>移除组件</span><small>连同登录、缓存、下载、提醒和课表事务一起删除</small></span></button>
+ <p class="section-label" style="--i:3">内容与文件</p>
+ <div class="group menu-group" style="--i:4">${nav('content','同步内容','作业、课件、考试、公告与往期范围','book')}${nav('downloads','下载记录',downloads==null?'正在读取…':downloads.length?`${downloads.length} 个文件，共 ${fileSize(downloads.reduce((t,x)=>t+(x.size||0),0))}`:'暂无下载文件','folder')}</div>
+ <p class="section-label" style="--i:5">账号与组件</p>
+ <div class="group menu-group" style="--i:6">
+ <button class="nav-row menu-row" id="site-row"><span class="menu-tile">${icon('globe')}</span><span class="row-copy"><span>雨课堂站点</span><small>${esc(siteName())}，换站点后需要重新登录</small></span><span class="chevron">${icon('next')}</span></button>
+ <button class="nav-row menu-row" id="relogin"><span class="menu-tile">${icon(signed?'swap':'user')}</span><span class="row-copy"><span>${signed?'切换账号 / 重新登录':'登录雨课堂'}</span><small>${signed?'换账号或登录过期时使用':'登录后才能同步课堂内容'}</small></span><span class="chevron">${icon('next')}</span></button>
+ ${signed?`<button class="nav-row menu-row danger" id="logout"><span class="menu-tile danger">${icon('logout')}</span><span class="row-copy"><span>退出登录</span><small>清除已同步的内容，保留设置和已下载的附件</small></span></button>`:''}
+ <button class="nav-row menu-row danger" id="remove"><span class="menu-tile danger">${icon('trash')}</span><span class="row-copy"><span>移除组件</span><small>连同登录、缓存、下载、提醒和课表事务一起删除</small></span></button>
  </div>
- <p class="footnote center" style="--i:9">${esc(state.manifest.name)} · v${esc(state.manifest.version)}</p>
+ <p class="footnote center" style="--i:7">${esc(state.manifest.name)} v${esc(state.manifest.version)}</p>
  </div>`;
  const avatarImage=app.querySelector('.account-card .avatar img');
  if(avatarImage)avatarImage.onerror=()=>{
@@ -123,14 +130,14 @@ function openPanel(key){
    }
    body+=`<p class="section-label">保留范围</p><div class="group">${row('保留已完成的任务','',toggle(`${key}.includeCompleted`,config.includeCompleted,'保留已完成的任务'),'check')}${row('保留已读公告','',toggle(`${key}.includeReadNotices`,config.includeReadNotices,'保留已读公告'),'megaphone')}${inputRow('历史天数','只显示最近这么多天；0 表示全部',`<input aria-label="历史天数" type="number" inputmode="numeric" min="0" max="36500" data-host="${key}.historyDays" value="${config.historyDays}">`,'clock')}</div>`;
    if(!feed){
-    body+=`<p class="section-label">时间与外观</p><div class="group">${inputRow('默认开始时间','选择固定时间模式时使用',`<input aria-label="默认开始时间" type="time" data-host="schedule.defaultStartTime" value="${esc(config.defaultStartTime)}">`,'clock')}${inputRow('事务时长','分钟；不会额外创建闹钟',`<input aria-label="事务时长" type="number" inputmode="numeric" min="1" max="1440" data-host="schedule.durationMinutes" value="${config.durationMinutes}">`,'calendar')}${row('标题前加类型','例如「作业 · 第三章练习」',toggle('schedule.showTypeInTitle',config.showTypeInTitle,'标题前加类型'),'edit')}${row('使用类型颜色','作业、考试、公告用不同颜色',toggle('schedule.useTypeColors',config.useTypeColors,'使用类型颜色'),'info')}</div>`;
+    body+=`<p class="section-label">时间与外观</p><div class="group">${inputRow('默认开始时间','选择固定时间模式时使用',`<input aria-label="默认开始时间" type="time" data-host="schedule.defaultStartTime" value="${esc(config.defaultStartTime)}">`,'clock')}${inputRow('事务时长','单位为分钟，不会额外创建闹钟',`<input aria-label="事务时长" type="number" inputmode="numeric" min="1" max="1440" data-host="schedule.durationMinutes" value="${config.durationMinutes}">`,'calendar')}${row('标题前加类型','在课程事务标题前显示作业或考试等类型',toggle('schedule.showTypeInTitle',config.showTypeInTitle,'标题前加类型'),'edit')}${row('使用类型颜色','作业、考试、公告用不同颜色',toggle('schedule.useTypeColors',config.useTypeColors,'使用类型颜色'),'info')}</div>`;
     body+='<p class="section-label">按类型细调</p>'+`<div class="group">${types().map(t=>nav('rule:'+t.id,esc(t.label),ruleSummary(t.id),typeIcons[t.id]||'calendar')).join('')}</div>`;
    }
   }
  }
  else if(key.startsWith('rule:')){
   const id=key.slice(5),t=types().find(t=>t.id===id),r=h.schedule.typeRules[id]||{dateSource:'automatic',dayOffset:0,timeMode:'source'};
-  title=t.label+' · 日期与时间';
+  title=t.label+'日期与时间';
   const src=selectField({id:'p-rule-src',label:'按哪个日期显示',value:r.dateSource,options:dateLabels.map(([v,l])=>({value:v,label:l})),onPick:v=>ruleChange(id,'dateSource',v)});
   const tm=selectField({id:'p-rule-time',label:'显示时段',value:r.timeMode,options:[{value:'source',label:'内容原始时段'},{value:'fixed',label:'统一用默认开始时间'}],onPick:v=>ruleChange(id,'timeMode',v)});
   body=`<button class="nav-row" data-panel="schedule" style="min-height:44px">${icon('back')}<span class="row-copy"><small>返回课表事务</small></span></button><p class="section-label">日期</p><div class="group">${src.html}${inputRow('提前 / 推后','负数提前，正数推后（天）',`<input aria-label="日期偏移" type="number" inputmode="numeric" min="-365" max="365" data-rule="${esc(id)}" data-rule-key="dayOffset" value="${r.dayOffset}">`,'calendar')}</div><p class="section-label">时间</p><div class="group">${tm.html}</div>`;
@@ -139,7 +146,7 @@ function openPanel(key){
  else if(key==='downloads'){
   title='下载记录';
   const list=downloads||[];
-  body=list.length?`<p class="muted" style="margin:0 4px">移除组件时会删除这些文件</p><div class="group">${list.map(x=>`<div class="row dl-row"><span class="type-tile">${icon('file')}</span><button class="row-copy dl-open" data-open="${esc(x.id)}"><span>${esc(x.name)}</span><small>${fileSize(x.size||0)} · ${esc(friendlyTime(x.savedAt,tz(),Date.now()))}下载</small></button>${sdk.capabilities?.slideExport ? `<button class="icon-btn" data-share="${esc(x.id)}" aria-label="分享">${icon('send')}</button>` : ''}<button class="icon-btn" data-del="${esc(x.id)}" aria-label="删除">${icon('trash')}</button></div>`).join('')}</div>`
+  body=list.length?`<p class="muted" style="margin:0 4px">移除组件时会删除这些文件</p><div class="group">${list.map(x=>`<div class="row dl-row"><span class="type-tile">${icon('file')}</span><button class="row-copy dl-open" data-open="${esc(x.id)}"><span>${esc(x.name)}</span><small>${fileSize(x.size||0)} ${esc(friendlyTime(x.savedAt,tz(),Date.now()))}下载</small></button>${sdk.capabilities?.slideExport ? `<button class="icon-btn" data-share="${esc(x.id)}" aria-label="分享">${icon('send')}</button>` : ''}<button class="icon-btn" data-del="${esc(x.id)}" aria-label="删除">${icon('trash')}</button></div>`).join('')}</div>`
    :`<div class="empty"><div class="orb">${icon('folder')}</div><p>暂无下载文件<br>下载的课件和公告附件会出现在这里</p></div>`;
  }
  sheet(title,body,(root,close)=>{
@@ -164,6 +171,6 @@ function confirmSheet(title,text,confirmLabel,run){
   r.querySelector('#confirm-ok').onclick=()=>{c();run();};
  });
 }
-function ruleSummary(id){const r=state.data.host.schedule.typeRules?.[id];if(!r)return '自动选择日期 · 原始时段';const src=Object.fromEntries(dateLabels)[r.dateSource]||'自动选择';const off=r.dayOffset?` · ${r.dayOffset>0?'推后':'提前'} ${Math.abs(r.dayOffset)} 天`:'';return `${src}${off} · ${r.timeMode==='fixed'?'默认时间':'原始时段'}`;}
+function ruleSummary(id){const r=state.data.host.schedule.typeRules?.[id];if(!r)return '自动选择日期，使用原始时段';const src=Object.fromEntries(dateLabels)[r.dateSource]||'自动选择';const off=r.dayOffset?`，${r.dayOffset>0?'推后':'提前'} ${Math.abs(r.dayOffset)} 天`:'';return `${src}${off}，使用${r.timeMode==='fixed'?'默认时间':'原始时段'}`;}
 function ruleChange(id,key,value){const next=clone(state.data.host);next.schedule.typeRules[id]||={dateSource:'automatic',dayOffset:0,timeMode:'source'};next.schedule.typeRules[id][key]=value;action('host.update',next);}
 sdk.subscribe(value=>{state=value;if(first){render();loadDownloads();}else refresh();});

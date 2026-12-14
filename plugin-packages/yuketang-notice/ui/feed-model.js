@@ -35,10 +35,16 @@ export function visibleFeedItems(data, now = Date.now(), manifest) {
   });
 }
 
+let dayFormatter, dayTimeZone;
+
 export function itemDayKey(milliseconds, timeZone = 'Asia/Shanghai') {
   if (!milliseconds) return '';
   try {
-    const parts = new Intl.DateTimeFormat('en-US', {timeZone, year: 'numeric', month: '2-digit', day: '2-digit'}).formatToParts(new Date(milliseconds));
+    if (!dayFormatter || dayTimeZone !== timeZone) {
+      dayFormatter = new Intl.DateTimeFormat('en-US', {timeZone, year: 'numeric', month: '2-digit', day: '2-digit'});
+      dayTimeZone = timeZone;
+    }
+    const parts = dayFormatter.formatToParts(milliseconds);
     const value = type => parts.find(part => part.type === type)?.value;
     return `${value('year')}-${value('month')}-${value('day')}`;
   } catch {
@@ -51,6 +57,35 @@ export const isNoticeItem = (item, manifest) => kindOf(item.type, manifest) === 
 
 export const isPendingItem = (item, manifest) =>
   !item.done && !item.historical && !isNoticeItem(item, manifest);
+
+function courseId(item) {
+  return /^[^:]*:(\d+):/.exec(item.id || '')?.[1];
+}
+
+export function itemBelongsToCourse(item, course) {
+  const id = courseId(item);
+  if (id) return id === String(course.id);
+  const name = String(item.course || '').trim();
+  return Boolean(name) && (name === course.name || name.startsWith(`${course.name} ·`));
+}
+
+export function coursePendingCounts(items, manifest) {
+  const ids = new Map(), names = new Map();
+  const add = (counts, key) => counts.set(key, (counts.get(key) || 0) + 1);
+  for (const item of items) {
+    if (!isPendingItem(item, manifest)) continue;
+    const id = courseId(item);
+    if (id) {
+      add(ids, id);
+      continue;
+    }
+    const name = String(item.course || '').trim();
+    if (!name) continue;
+    add(names, name);
+    for (const match of name.matchAll(/ ·/g)) add(names, name.slice(0, match.index));
+  }
+  return course => (ids.get(String(course.id)) || 0) + (names.get(course.name) || 0);
+}
 
 export function pendingCount(items, manifest) {
   return (items || []).filter(item => isPendingItem(item, manifest)).length;
@@ -101,6 +136,10 @@ export function snapshotClock(nowMillis, receivedAt = Date.now()) {
 }
 
 export function nextTaskDeadline(data, now, manifest) {
-  const deadlines = (data.items || []).filter(item => !isNoticeItem(item, manifest) && Number.isFinite(item.dueAt) && item.dueAt > now).map(item => item.dueAt);
-  return deadlines.reduce((next, due) => next == null ? due : Math.min(next, due), null);
+  let next = null;
+  for (const item of data.items || []) {
+    const due = item.dueAt;
+    if (Number.isFinite(due) && due > now && (next == null || due < next) && !isNoticeItem(item, manifest)) next = due;
+  }
+  return next;
 }

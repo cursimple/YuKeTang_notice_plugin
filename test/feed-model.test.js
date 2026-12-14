@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  filterFeedItems, pendingCount, stateOfItem, stateLabelOf,
+  filterFeedItems, pendingCount, stateOfItem, stateLabelOf, coursePendingCounts, itemBelongsToCourse,
   statusCounts, hasTaskItems, kindOf, anchorOf, visibleFeedItems, itemDayKey,
 } from "../plugin-packages/yuketang-notice/ui/feed-model.js";
 
@@ -48,6 +48,30 @@ test("pendingCount：只数没做完的任务，公告和往期都不算", () =>
 test("pendingCount：已读公告不算待完成", () => {
   const items = [item({ id: "n", type: "announcement", done: true })];
   assert.equal(pendingCount(items, MANIFEST), 0);
+});
+
+test("课程待办按课堂编号统计，兼容旧课程名称和不同班级", () => {
+  const courses = [
+    { id: "123456789012345678", name: "物理" },
+    { id: "123456789012345679", name: "物理" },
+    { id: "77", name: "英语" },
+  ];
+  const data = { ignoredItemIds: ["ignored"], items: [
+    item({ id: "homework:123456789012345678:1", course: "英语" }),
+    item({ id: "courseware:123456789012345678:2", category: "课件" }),
+    item({ id: "exam:123456789012345679:3", done: true }),
+    item({ id: "announcement:77:5", type: "announcement" }),
+    item({ id: "ignored", course: "物理" }),
+    item({ id: "old", course: "物理", historical: true }),
+    item({ id: "legacy", course: "物理 · 张老师" }),
+    item({ id: "legacy2", course: " 英语 " }),
+  ] };
+  const visible = visibleFeedItems(data, Date.now(), MANIFEST);
+  const count = coursePendingCounts(visible, MANIFEST);
+  assert.deepEqual(courses.map(count), [3, 1, 1]);
+  for (const course of courses) {
+    assert.equal(count(course), pendingCount(visible.filter(entry => itemBelongsToCourse(entry, course)), MANIFEST));
+  }
 });
 
 test('课件沿用作业筛选和待完成计数，无截止时间不会被当作逾期',()=>{
